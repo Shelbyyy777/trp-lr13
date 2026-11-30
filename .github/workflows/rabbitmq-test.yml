@@ -1,0 +1,64 @@
+name: RabbitMQ Communication Test
+
+on: [push, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  service-container:
+    name: Вариант Б / сервис RabbitMQ
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      rabbitmq:
+        image: rabbitmq:3-management
+        env:
+          RABBITMQ_DEFAULT_USER: lab
+          RABBITMQ_DEFAULT_PASS: lab-demo
+        ports:
+          - 5672/tcp
+          - 15672/tcp
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Получение кода
+        uses: actions/checkout@v4
+      - name: Сборка образа
+        run: docker build -t rmq-lab .
+      - name: Запуск приложения
+        env:
+          RABBITMQ_HOST: 127.0.0.1
+          RABBITMQ_PORT: ${{ job.services.rabbitmq.ports[5672] }}
+        run: docker run -d --name rmq-app --network host -e RABBITMQ_HOST -e RABBITMQ_PORT rmq-lab
+      - name: Отправка сообщения и проверка получения
+        env:
+          MANAGEMENT_PORT: ${{ job.services.rabbitmq.ports[15672] }}
+        run: |
+          bash scripts/check-delivery.sh http://127.0.0.1:8080 rmq-app "HelloFromCI-$GITHUB_RUN_ID" "http://127.0.0.1:$MANAGEMENT_PORT"
+      - name: Логи при ошибке
+        if: failure()
+        run: docker logs rmq-app
+
+  compose:
+    name: Дополнительное задание / Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Получение кода
+        uses: actions/checkout@v4
+      - name: Запуск Docker Compose
+        run: docker compose up -d --build --wait --wait-timeout 90
+      - name: Отправка сообщения и проверка очереди
+        run: |
+          container=$(docker compose ps -q app)
+          bash scripts/check-delivery.sh http://127.0.0.1:8080 "$container" "HelloFromCompose-$GITHUB_RUN_ID" http://127.0.0.1:15672
+      - name: Логи при ошибке
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Остановка контейнеров
+        if: always()
+        run: docker compose down
