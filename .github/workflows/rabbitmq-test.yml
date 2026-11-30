@@ -26,7 +26,9 @@ jobs:
           --health-retries 12
     steps:
       - name: Получение кода
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Сборка образа
         run: docker build -t rmq-lab .
       - name: Запуск приложения
@@ -49,7 +51,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Получение кода
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Запуск Docker Compose
         run: docker compose up -d --build --wait --wait-timeout 90
       - name: Отправка сообщения и проверка очереди
